@@ -12,12 +12,12 @@ fun env(name: String, default: String = "") = System.getenv(name)?.ifBlank { nul
 
 android {
     namespace = "com.hoozhenhong.junshi"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.hoozhenhong.junshi"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = ciVersionCode
         versionName = "1.0.$ciVersionCode"
         buildConfigField("String", "REPORT_URL", "\"${env("REPORT_URL", "https://docs.google.com/forms/d/e/1FAIpQLSfdNhTZMQ2M-aGFn4OOLo_nuXIbOjfyXH0MrwwhDd8uZqC_iw/formResponse")}\"")
