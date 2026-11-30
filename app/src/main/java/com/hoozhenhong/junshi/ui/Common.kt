@@ -147,7 +147,11 @@ object Reporter {
     suspend fun send(reason: String, content: String): Boolean = withContext(Dispatchers.IO) {
         if (!configured) return@withContext false
         runCatching {
-            val body = listOf(BuildConfig.REPORT_FIELD_REASON to reason, BuildConfig.REPORT_FIELD_TEXT to content.take(1500))
+            // 表单只有一栏时，把原因和内容合在一起送
+            val fields = if (BuildConfig.REPORT_FIELD_REASON.isBlank())
+                listOf(BuildConfig.REPORT_FIELD_TEXT to "[原因] $reason\n[内容] ${content.take(1500)}\n[版本] ${BuildConfig.VERSION_NAME}")
+            else listOf(BuildConfig.REPORT_FIELD_REASON to reason, BuildConfig.REPORT_FIELD_TEXT to content.take(1500))
+            val body = fields
                 .joinToString("&") { (k, v) -> URLEncoder.encode(k, "UTF-8") + "=" + URLEncoder.encode(v, "UTF-8") }
             val conn = URL(BuildConfig.REPORT_URL).openConnection() as HttpURLConnection
             conn.requestMethod = "POST"; conn.doOutput = true; conn.connectTimeout = 10_000; conn.readTimeout = 10_000
