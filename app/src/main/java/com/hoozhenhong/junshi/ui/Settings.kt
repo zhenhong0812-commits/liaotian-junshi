@@ -217,7 +217,9 @@ fun TargetPicker(prefs: Prefs) {
             }
         }
         senders.forEach { s ->
-            val selected = current?.let { c -> (c.shortcutId != null && c.shortcutId == s.shortcutId) || c.name == s.name } == true
+            val selected = current?.let { c ->
+                if (c.shortcutId != null && s.shortcutId != null) c.shortcutId == s.shortcutId else c.name.equals(s.name, true)
+            } == true
             Row(
                 Modifier.fillMaxWidth().background(if (selected) C.TealSoft else Color.White, RoundedCornerShape(12.dp))
                     .clickable {
@@ -228,7 +230,10 @@ fun TargetPicker(prefs: Prefs) {
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(s.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(s.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    if (s.account != null) Text("发到你的账号：${s.account}", fontSize = 11.sp, color = C.Quiet)
+                }
                 Text(if (selected) "✓ 已选" else "选她", color = C.Teal, fontSize = 13.sp)
             }
         }

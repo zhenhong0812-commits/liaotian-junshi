@@ -16,7 +16,7 @@ data class StyleDef(val name: String, val desc: String)
 
 data class Target(val shortcutId: String?, val name: String)
 
-data class RecentSender(val key: String, val shortcutId: String?, val name: String, val ts: Long)
+data class RecentSender(val key: String, val shortcutId: String?, val name: String, val ts: Long, val account: String? = null)
 
 /** 所有设置。key 类的东西放在 [SecureStore]，这里只放普通设置。 */
 class Prefs(context: Context) {
@@ -71,23 +71,27 @@ class Prefs(context: Context) {
 
     /** 最近 24 小时私信过他的人，只存名字，用来让他点选对象 */
     fun recentSenders(): List<RecentSender> {
-        val arr = JSONArray(sp.getString("recent_senders", "[]"))
+        val arr = JSONArray(sp.getString("recent_senders_v2", "[]"))
         val cutoff = System.currentTimeMillis() - 24 * 3600_000L
         return (0 until arr.length()).map { arr.getJSONObject(it) }
-            .map { RecentSender(it.getString("key"), it.optString("sid").ifEmpty { null }, it.getString("name"), it.getLong("ts")) }
+            .map { RecentSender(it.getString("key"), it.optString("sid").ifEmpty { null }, it.getString("name"), it.getLong("ts"), it.optString("acc").ifEmpty { null }) }
             .filter { it.ts > cutoff }
             .sortedByDescending { it.ts }
     }
 
-    fun noteSender(shortcutId: String?, name: String) {
+    fun noteSender(shortcutId: String?, name: String, account: String? = null) {
         val key = shortcutId?.let { "s:$it" } ?: "n:${name.lowercase()}"
-        val list = recentSenders().filter { it.key != key }.toMutableList()
-        list.add(0, RecentSender(key, shortcutId, name, System.currentTimeMillis()))
+        // 同一个对话（或同名、同收件账号）只留一条
+        val list = recentSenders().filter {
+            it.key != key && !(it.name.equals(name, true) && it.account == account)
+        }.toMutableList()
+        list.add(0, RecentSender(key, shortcutId, name, System.currentTimeMillis(), account))
         val arr = JSONArray()
         list.take(20).forEach {
-            arr.put(JSONObject().put("key", it.key).put("sid", it.shortcutId ?: "").put("name", it.name).put("ts", it.ts))
+            arr.put(JSONObject().put("key", it.key).put("sid", it.shortcutId ?: "").put("name", it.name)
+                .put("ts", it.ts).put("acc", it.account ?: ""))
         }
-        sp.edit().putString("recent_senders", arr.toString()).apply()
+        sp.edit().putString("recent_senders_v2", arr.toString()).remove("recent_senders").apply()
     }
 
     // ---- 他 ----
@@ -134,6 +138,14 @@ class Prefs(context: Context) {
     var quotaLimit: Int
         get() = sp.getInt("quota_limit", -1)
         set(v) = sp.edit().putInt("quota_limit", v).apply()
+
+    /** 1.0.7：旧版把「收件账号」误当成发送人，升级后要重新选对象 */
+    fun migrate(): Boolean {
+        if (sp.getBoolean("migrated_v2", false)) return false
+        sp.edit().remove("target_name").remove("target_shortcut").remove("recent_senders")
+            .putBoolean("migrated_v2", true).apply()
+        return true
+    }
 
     fun wipe() {
         sp.edit().clear().apply()

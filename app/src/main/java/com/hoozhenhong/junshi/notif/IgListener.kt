@@ -32,6 +32,9 @@ class IgListener : NotificationListenerService() {
             "sent you a message", "sent a message", "傳送了訊息", "发送了消息", "发来一条消息", "menghantar mesej",
         )
 
+        /** 「alvin_99: 你在干嘛」这种格式的开头名字 */
+        private val TEXT_SENDER = Regex("^([A-Za-z0-9._]{1,30})[:：]\\s")
+
         fun matches(target: com.hoozhenhong.junshi.data.Target, shortcutId: String?, name: String): Boolean {
             if (target.shortcutId != null && shortcutId != null) return target.shortcutId == shortcutId
             return target.name.trim().equals(name.trim(), ignoreCase = true)
@@ -50,13 +53,15 @@ class IgListener : NotificationListenerService() {
         if (style?.isGroupConversation == true) return
 
         val extras = n.extras
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()
-        val name = (style?.conversationTitle?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: title)
-            ?.takeIf { it.isNotEmpty() } ?: return
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        val name = senderName(style, extras, title) ?: return
+        // 用户登录了多个 IG 账号时，通知标题常常是「收到消息的账号」而不是发送人
+        val account = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: title?.takeIf { !it.equals(name, ignoreCase = true) }
         val shortcutId = n.shortcutId
 
         val prefs = Prefs(this)
-        prefs.noteSender(shortcutId, name) // 只记名字，给「选对象」用
+        prefs.noteSender(shortcutId, name, account) // 只记名字，给「选对象」用
 
         val target = prefs.target ?: return
         if (!prefs.enabled || !matches(target, shortcutId, name)) return
@@ -95,7 +100,7 @@ class IgListener : NotificationListenerService() {
             val lastIsMe = last.person == null || (myName != null && last.person?.name?.toString() == myName)
             if (lastIsMe) newFromHer = 0
         } else {
-            val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+            val text = stripSender(extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty(), name)
             if (text.isEmpty()) return
             if (HIDDEN_PATTERNS.any { text.contains(it, ignoreCase = true) }) { prefs.igPreviewHidden = true; return }
             val picture = pictureFrom(n)
@@ -125,6 +130,32 @@ class IgListener : NotificationListenerService() {
             val name = sbn.notification?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
             if (matches(target, sbn.notification?.shortcutId, name)) replyAction = null
         }
+    }
+
+    /**
+     * 找出真正的发送人：
+     * 1. 对话里最后一条「不是他自己」的消息的发送人
+     * 2. 对话标题
+     * 3. 内文开头的「名字: 消息」
+     * 4. 通知标题（多账号时可能是收件账号，所以放最后）
+     */
+    private fun senderName(style: NotificationCompat.MessagingStyle?, extras: android.os.Bundle, title: String?): String? {
+        if (style != null) {
+            val myName = style.user.name?.toString()
+            style.messages.lastOrNull { m ->
+                val n = m.person?.name?.toString()
+                !n.isNullOrBlank() && n != myName
+            }?.person?.name?.toString()?.trim()?.let { return it }
+            style.conversationTitle?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        }
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        TEXT_SENDER.find(text)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        return title
+    }
+
+    private fun stripSender(text: String, name: String): String {
+        val m = TEXT_SENDER.find(text) ?: return text
+        return if (m.groupValues[1].trim().equals(name, ignoreCase = true)) text.substring(m.range.last + 1).trim() else text
     }
 
     override fun onListenerDisconnected() {

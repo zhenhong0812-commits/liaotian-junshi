@@ -11,6 +11,8 @@ import kotlinx.coroutines.launch
 class JunshiApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        // 旧版可能记错了对象：清掉对象和跟它有关的记录（口吻样本保留）
+        if (com.hoozhenhong.junshi.data.Prefs(this).migrate()) com.hoozhenhong.junshi.data.Db.get(this).wipeConversation()
         Notifier.ensureChannels(this)
         Schedules.ensure(this)
     }
